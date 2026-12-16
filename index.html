@@ -43,6 +43,15 @@ td input.wide{width:80px}
 .spin .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--accent);animation:b 1s infinite alternate;margin:0 3px}
 .spin .dot:nth-child(2){animation-delay:.2s}.spin .dot:nth-child(3){animation-delay:.4s}
 @keyframes b{to{transform:translateY(-8px);opacity:.4}}
+button:active:not(:disabled){transform:scale(.98)}
+.ov{position:fixed;inset:0;background:rgba(255,255,255,.72);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+  display:none;align-items:center;justify-content:center;flex-direction:column;z-index:999}
+.ov.on{display:flex}
+.ov .ring{width:54px;height:54px;border-radius:50%;border:5px solid rgba(0,0,0,.12);
+  border-top-color:var(--accent);animation:sp .9s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.ov .lb{margin-top:16px;font-size:15px;color:var(--fg,#222);font-weight:600}
+.ov .sub{margin-top:6px;font-size:12px;color:var(--sub);text-align:center;line-height:1.6;padding:0 24px}
 .photo-prev{width:100%;border-radius:10px;border:1px solid var(--line);margin-bottom:12px}
 .stat{display:flex;gap:8px;margin-bottom:12px}
 .stat .s{flex:1;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
@@ -54,6 +63,11 @@ td input.wide{width:80px}
 </head>
 <body>
 <div id="demoBand" class="demo-band" style="display:none">デモモード（GAS未接続・データは保存されません）</div>
+<div class="ov" id="ov" aria-live="polite">
+  <div class="ring"></div>
+  <div class="lb" id="ovLabel">読み込み中…</div>
+  <div class="sub" id="ovSub"></div>
+</div>
 
 <!-- ============ ログイン ============ -->
 <div class="page on" id="pg-login">
@@ -189,16 +203,56 @@ const CAP_META = {
 };
 
 // ================= 通信 =================
+const BUSY_LABEL = {
+  login: 'ログイン中…', getMasters: '読み込み中…', getStocktakeSheets: '読み込み中…',
+  ocr: '写真を読み取り中…', submitYotei: '登録中…', submitTanaoroshi: '登録中…',
+  submitNouhin: '登録中…', submitKako: '登録中…', submitKakoNouhin: '登録中…',
+  getForecast: '発注予測を計算中…', confirmOrder: '発注書を作成中…',
+  getStock: '在庫を読み込み中…', getPending: '読み込み中…', getPutaway: '読み込み中…',
+  closeOrder: '登録中…',
+};
+const BUSY_HINT = {
+  ocr: '写真の文字を読んでいます。10秒ほどかかります。',
+  confirmOrder: '発注書6枚を作っています。少し時間がかかります。',
+};
+let _busy = 0, _busyShow = null, _busyTick = null, _busyFrom = 0;
+function busyOn(action) {
+  _busy++;
+  if (_busy > 1) return;
+  const ov = document.getElementById('ov');
+  document.getElementById('ovLabel').textContent = BUSY_LABEL[action] || '処理中…';
+  document.getElementById('ovSub').textContent = BUSY_HINT[action] || '';
+  _busyFrom = Date.now();
+  // 一瞬で終わる通信でチラつかせない
+  _busyShow = setTimeout(() => ov.classList.add('on'), 250);
+  _busyTick = setInterval(() => {
+    const sec = Math.round((Date.now() - _busyFrom) / 1000);
+    if (sec >= 10) {
+      document.getElementById('ovSub').textContent =
+        sec + '秒経過。混み合っているかもしれません。そのままお待ちください。';
+    }
+  }, 1000);
+}
+function busyOff() {
+  _busy = Math.max(0, _busy - 1);
+  if (_busy > 0) return;
+  clearTimeout(_busyShow); clearInterval(_busyTick);
+  document.getElementById('ov').classList.remove('on');
+}
+
 async function api(action, body = {}) {
-  if (DEMO) return demoApi(action, body);
-  const r = await fetch(GAS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain' },  // GASのCORS回避
-    body: JSON.stringify({ action, empNo: me ? me.no : body.empNo, ...body }),
-  });
-  const j = await r.json();
-  if (!j.ok) throw new Error(j.error);
-  return j.data;
+  busyOn(action);
+  try {
+    if (DEMO) { await new Promise(r => setTimeout(r, 400)); return demoApi(action, body); }
+    const r = await fetch(GAS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },  // GASのCORS回避
+      body: JSON.stringify({ action, empNo: me ? me.no : body.empNo, ...body }),
+    });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error);
+    return j.data;
+  } finally { busyOff(); }
 }
 
 // ================= 画面遷移 =================
@@ -254,7 +308,7 @@ function onPhoto(input) {
 }
 
 async function sendOcr() {
-  const spin = document.getElementById('capSpin'); spin.classList.add('on');
+  // 待ち表示は api() の全画面オーバーレイに任せる
   document.getElementById('capSend').disabled = true;
   document.getElementById('capErr').style.display = 'none';
   try {
@@ -263,7 +317,7 @@ async function sendOcr() {
     go('pg-confirm');
   } catch (e) {
     const el = document.getElementById('capErr'); el.textContent = '読み取り失敗：' + e.message; el.style.display = 'block';
-  } finally { spin.classList.remove('on'); document.getElementById('capSend').disabled = false; }
+  } finally { document.getElementById('capSend').disabled = false; }
 }
 
 // ================= 確認画面 =================
