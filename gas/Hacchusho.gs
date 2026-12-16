@@ -54,15 +54,17 @@ function orderContext(orderId) {
 }
 
 function zaikoTable(ctx, kind) {
-  const rows = ctx.lines.filter(l =>
-    kind === 'alc' ? ALC_KEEP.indexOf(String(l.m['保存区分'])) >= 0
-                   : ALC_KEEP.indexOf(String(l.m['保存区分'])) < 0);
+  const rows = ctx.lines.filter(l => {
+    const keep = String(l.m['保存区分']);
+    if (keep === '消耗品') return false;          // おしぼり・ストロー等は飲料の鑑に載せない
+    return kind === 'alc' ? ALC_KEEP.indexOf(keep) >= 0 : ALC_KEEP.indexOf(keep) < 0;
+  });
   const body = rows.map(l => `<tr>
       <td class="nm">${esc(l.name)}</td><td class="cd">${esc(l.id)}</td>
       <td class="n">${l.stock}</td><td class="n">${l.need}</td>
       <td class="n bold">${l.order}</td><td class="n gray">${l.diff}</td>
       <td></td><td></td></tr>`).join('');
-  const blanks = new Array(2).fill('<tr><td class="nm">&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>').join('');
+  const blanks = new Array(1).fill('<tr><td class="nm">&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>').join('');
   return `
   <div class="page">
     <div class="ttl">■飲料発注/在庫確認表</div>
@@ -140,7 +142,7 @@ function supplierSheet(ctx) {
 const PDF_CSS = `
 <style>
   @page { size: A4; margin: 10mm; }
-  body { font-family: "Noto Sans JP","Hiragino Sans",sans-serif; font-size: 8pt; color:#000; }
+  body { font-family: "Noto Sans JP","Hiragino Sans",sans-serif; font-size: 7.5pt; color:#000; line-height: 1.1; }
   .page { page-break-after: always; }
   .page:last-child { page-break-after: auto; }
   .ttl { font-size: 12pt; font-weight: bold; margin-bottom: 2mm; }
@@ -155,12 +157,12 @@ const PDF_CSS = `
   .box { border:1px solid #000; padding:1mm 6mm; display:inline-block; min-width:22mm; }
   table { border-collapse: collapse; width: 100%; clear: both; }
   .hdr td, .grid th, .grid td, .grid2 td, .sign th, .sign td, .ndhdr td {
-    border: 1px solid #000; padding: 0.5mm 1.2mm; }
+    border: 1px solid #000; padding: 0.3mm 1.2mm; }
   .grid td.nm, .grid td.cd { white-space: nowrap; overflow: hidden; }
   .grid td.cd { text-align:center; width: 8%; font-size: 7pt; color:#444; }
   .ndhdr td { border:none; }
-  .hdr .lbl { width: 28%; font-size: 11pt; }
-  .grid th { background:#fff; font-size: 7pt; text-align:center; font-weight:normal; line-height:1.15; }
+  .hdr .lbl { width: 28%; font-size: 10pt; }
+  .grid th { background:#fff; font-size: 6.5pt; text-align:center; font-weight:normal; line-height:1.15; }
   .grid td.n { text-align: right; width: 8%; }
   .grid td.nm { width: 26%; }
   .grid.nd td.nm { width: 36%; }
@@ -168,7 +170,7 @@ const PDF_CSS = `
   .sign { width: 45%; margin-left: 55%; margin-top: 3mm; }
   .sign th, .sign td { text-align:center; height: 8mm; font-weight:normal; }
   .grid { page-break-inside: auto; } .grid tr { page-break-inside: avoid; }
-  .note { font-size: 9pt; margin: 1.5mm 0; }
+  .note { font-size: 8pt; margin: 1mm 0; }
 </style>`;
 
 /** 発注書PDFを作ってDriveに保存し、URLを返す */
