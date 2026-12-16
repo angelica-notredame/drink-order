@@ -214,7 +214,7 @@ async function doLogin() {
     me = await api('login', { empNo: no });
     masters = await api('getMasters');
     document.getElementById('whoName').textContent = me.name;
-    document.getElementById('adminMenu').style.display = me.role === 'admin' ? 'block' : 'none';
+    document.getElementById('adminMenu').style.display = (me.role === 'admin' || me.role === 'order') ? 'block' : 'none';
     go('pg-home');
   } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
 }

@@ -105,9 +105,9 @@ function doPost(e) {
       case 'getStock':        res = getStock(); break;
       case 'getStocktakeSheets': res = getStocktakeSheets(); break;
       case 'getPutaway':      res = getPutaway(req); break;
-      case 'getForecast':     res = requireAdmin(emp) && getForecast(req); break;
-      case 'confirmOrder':    res = requireAdmin(emp) && confirmOrder(req, emp); break;
-      case 'getHacchusho':    res = requireAdmin(emp) && buildHacchusho(req.orderId); break;
+      case 'getForecast':     res = requireOrder(emp) && getForecast(req); break;
+      case 'confirmOrder':    res = requireOrder(emp) && confirmOrder(req, emp); break;
+      case 'getHacchusho':    res = requireOrder(emp) && buildHacchusho(req.orderId); break;
       case 'getPending':      res = getPending(); break;
       default: throw new Error('不明なaction: ' + req.action);
     }
@@ -125,6 +125,14 @@ function out(obj) {
 
 function requireAdmin(emp) {
   if (!emp || emp.role !== 'admin') throw new Error('この操作は管理者のみ可能です');
+  return true;
+}
+
+/** 発注書を作れる権限（admin または order）。棚卸し・納品は全スタッフ可。 */
+function requireOrder(emp) {
+  if (!emp || (emp.role !== 'admin' && emp.role !== 'order')) {
+    throw new Error('この操作は発注担当者または管理者のみ可能です');
+  }
   return true;
 }
 
