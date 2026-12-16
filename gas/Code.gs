@@ -184,16 +184,20 @@ function getMasters() {
 /** 棚卸し表（G1〜G3）ごとに、行＝品目・列＝場所のマトリクスを組み立てて返す。
  *  棚卸し表の印刷と、写真の読み取り結果の突き合わせに使う。 */
 function stocktakeSheets() {
-  const locs = sheetData('保管場所マスタ').filter(r => isOn(r['有効']));
+  // 棚の列は全シート共通（公式の棚卸表と同じ）。
+  // どの棚にも置かれうるので、シートは品目側の「棚卸し表」だけで分ける。
+  const locs = sheetData('保管場所マスタ').filter(r => isOn(r['有効']))
+    .sort((a, b) => a['列順'] - b['列順']);
   const items = sheetData('ドリンクマスタ').filter(r => isOn(r['有効']))
     .sort((a, b) => a['表示順'] - b['表示順']);
+  const columns = locs.map(l => ({ locId: l['場所ID'], locName: l['場所名'] }));
   const groups = [];
-  locs.forEach(l => { if (groups.indexOf(l['棚卸し表']) < 0) groups.push(l['棚卸し表']); });
+  items.forEach(i => String(i['棚卸し表']).split(',').map(x => x.trim()).forEach(g => {
+    if (g && groups.indexOf(g) < 0) groups.push(g);
+  }));
   return groups.map(g => ({
     group: g,
-    columns: locs.filter(l => l['棚卸し表'] === g)
-      .sort((a, b) => a['列順'] - b['列順'])
-      .map(l => ({ locId: l['場所ID'], locName: l['場所名'] })),
+    columns: columns,
     rows: items.filter(i => String(i['棚卸し表']).split(',')
       .map(x => x.trim()).indexOf(g) >= 0),
   }));

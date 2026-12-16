@@ -86,11 +86,13 @@ function zaikoTable(ctx, kind) {
   </div>`;
 }
 
-function ndTable(ctx, group, title, kamoku, fax) {
+function ndTable(ctx, groups, title, kamoku, fax) {
+  const want = String(groups).split(',').map(x => x.trim());
   const inGroup = ctx.lines.filter(l =>
-    String(l.m['棚卸し表'] || '').split(',').map(x => x.trim()).indexOf(group) >= 0);
-  // G1のパントリー発注書はトレーダー愛(S02)ぶんのみ。S01は末尾の発注書にまとめる。
-  const use = group === 'G1' ? inGroup.filter(l => String(l.m['発注先']) === 'S02') : inGroup;
+    String(l.m['棚卸し表'] || '').split(',').map(x => x.trim())
+      .some(g => want.indexOf(g) >= 0));
+  // パントリー発注書はトレーダー愛(S02)ぶんのみ。他社ぶんは各社宛の発注書にまとめる。
+  const use = want.indexOf('P1') >= 0 ? inGroup.filter(l => String(l.m['発注先']) === 'S02') : inGroup;
   const body = use.map(l => `<tr>
       <td class="nm">${esc(l.name)}</td><td class="c">${esc(l.id)}</td>
       <td class="c">${esc(l.unit)}</td><td class="c">${l.lot}</td>
@@ -179,9 +181,9 @@ function buildHacchusho(orderId) {
   const html = '<html><head><meta charset="utf-8">' + PDF_CSS + '</head><body>' +
     zaikoTable(ctx, 'alc') +
     zaikoTable(ctx, 'soft') +
-    ndTable(ctx, 'G1', 'ND堺　パントリー発注書', '81207 1-35-6 パントリー', '072-812-3290') +
-    ndTable(ctx, 'G2', 'ND堺　ラウンジ・アフターラウンジ発注書', '81207 1-35-6 パントリー', '072-812-3290') +
-    ndTable(ctx, 'G3', 'ND堺　サロンドリンク', '81219 1-35-4', '072-812-3290') +
+    ndTable(ctx, 'P1,P2', 'ND堺　パントリー発注書', '81207 1-35-6 パントリー', '072-812-3290') +
+    ndTable(ctx, 'KS', 'ND堺　ラウンジ・アフターラウンジ発注書', '81207 1-35-6 パントリー', '072-812-3290') +
+    ndTable(ctx, 'NS,SD', 'ND堺　サロンドリンク', '81219 1-35-4', '072-812-3290') +
     supplierSheet(ctx) +
     '</body></html>';
 
