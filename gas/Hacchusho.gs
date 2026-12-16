@@ -64,7 +64,7 @@ function zaikoTable(ctx, kind) {
       <td class="n">${l.stock}</td><td class="n">${l.need}</td>
       <td class="n bold">${l.order}</td><td class="n gray">${l.diff}</td>
       <td></td><td></td></tr>`).join('');
-  const blanks = new Array(1).fill('<tr><td class="nm">&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>').join('');
+  const blanks = new Array(0).fill('<tr><td class="nm">&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>').join('');
   return `
   <div class="page">
     <div class="ttl">■飲料発注/在庫確認表</div>
@@ -167,8 +167,8 @@ const PDF_CSS = `
   .grid td.nm { width: 26%; }
   .grid.nd td.nm { width: 36%; }
   .grid2 td { padding: 1.5mm; } .grid2 .lbl { width: 14%; text-align:center; background:#fafafa; }
-  .sign { width: 45%; margin-left: 55%; margin-top: 3mm; }
-  .sign th, .sign td { text-align:center; height: 8mm; font-weight:normal; }
+  .sign { width: 45%; margin-left: 55%; margin-top: 1mm; page-break-inside: avoid; }
+  .sign th, .sign td { text-align:center; height: 6.5mm; font-weight:normal; }
   .grid { page-break-inside: auto; } .grid tr { page-break-inside: avoid; }
   .note { font-size: 8pt; margin: 1mm 0; }
 </style>`;
