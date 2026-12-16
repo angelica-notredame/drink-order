@@ -610,3 +610,45 @@ function confirmOrder(req, emp) {
   try { doc = buildHacchusho('H' + stamp); } catch (e) { doc = { error: String(e.message || e) }; }
   return { orders: orders, total: lines.length, doc: doc, orderId: 'H' + stamp };
 }
+
+// ============ 接続テスト ============
+/** 設定が正しいか順に確かめる。エディタでこの関数を選んで実行し、実行ログを見る。 */
+function testSetup() {
+  const p = PROP();
+  const key = p.getProperty('GEMINI_API_KEY') || '';
+  const model = p.getProperty('GEMINI_MODEL') || 'gemini-2.5-flash';
+  const sid = p.getProperty('SPREADSHEET_ID') || '';
+
+  Logger.log('--- スクリプト プロパティ ---');
+  Logger.log('SPREADSHEET_ID : %s', sid ? sid.slice(0, 8) + '…（' + sid.length + '文字）' : '未設定');
+  Logger.log('GEMINI_MODEL   : %s', model);
+  Logger.log('GEMINI_API_KEY : %s', key ? key.slice(0, 4) + '…（' + key.length + '文字）' : '未設定');
+  if (key && key.indexOf('AIza') !== 0) {
+    Logger.log('  ※注意: 通常のGemini APIキーは "AIza" で始まります。別の値が入っている可能性があります。');
+  }
+
+  Logger.log('--- スプレッドシート ---');
+  try {
+    const ss = SS();
+    Logger.log('OK: %s', ss.getName());
+    Logger.log('シート: %s', ss.getSheets().map(s => s.getName()).join(' / '));
+  } catch (e) {
+    Logger.log('NG: %s', e.message); return;
+  }
+
+  Logger.log('--- Gemini API ---');
+  if (!key) { Logger.log('NG: APIキーが未設定'); return; }
+  const resp = UrlFetchApp.fetch(
+    'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + key,
+    { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ contents: [{ parts: [{ text: '「接続OK」とだけ返してください。' }] }] }) });
+  const code = resp.getResponseCode();
+  Logger.log('HTTP %s', code);
+  if (code === 200) {
+    const b = JSON.parse(resp.getContentText());
+    Logger.log('OK: %s', b.candidates[0].content.parts[0].text.trim());
+    Logger.log('=== すべて正常です。デプロイに進めます。 ===');
+  } else {
+    Logger.log('NG: %s', resp.getContentText().slice(0, 400));
+  }
+}
