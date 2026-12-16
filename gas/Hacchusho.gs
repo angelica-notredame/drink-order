@@ -1,0 +1,198 @@
+/**
+ * 発注書の出力  — 既存様式どおりのPDFを1本にまとめてDriveへ保存する
+ *   1枚目: 飲料発注/在庫確認表（アルコール）
+ *   2枚目: 飲料発注/在庫確認表（ソフトドリンク）
+ *   3枚目: ND堺 パントリー発注書        （G1）
+ *   4枚目: ND堺 ラウンジ・アフターラウンジ発注書（G2）
+ *   5枚目: ND堺 サロンドリンク          （G3）
+ *   6枚目: 発注書（中野外食サプライ 御中）
+ */
+
+const ALC_KEEP = ['高アルコール', '高アルコール（RTD）', '高アルコール（スパークリング）', '瓶ビール', '生樽'];
+
+function esc(v) {
+  return String(v === undefined || v === null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function jpDate(d) { return Utilities.formatDate(d, 'Asia/Tokyo', 'M月d日'); }
+function wareki(d) { return (d.getFullYear() - 2000) + '年' + Utilities.formatDate(d, 'Asia/Tokyo', 'M月d日'); }
+
+/** 発注IDから、帳票に必要なデータを組み立てる */
+function orderContext(orderId) {
+  const orders = sheetData('発注').filter(r => String(r['発注ID']).indexOf(orderId) === 0);
+  if (!orders.length) throw new Error('発注が見つかりません: ' + orderId);
+  const items = sheetData('ドリンクマスタ');
+  const stock = getStock();
+  const created = new Date(orders[0]['作成日']);
+  const win = orderWindow(created, 1);
+  const yotei = sheetData('施行予定').filter(r => {
+    const d = new Date(r['施行日']);
+    return d >= win.from && d <= win.to && r['ステータス'] !== '中止';
+  });
+  const co = coefficients();
+  const qty = {};
+  orders.forEach(r => { qty[r['品目ID']] = (qty[r['品目ID']] || 0) + (Number(r['数量']) || 0); });
+
+  const adults = yotei.reduce((s, r) => s + Number(r['大人人数'] || 0), 0);
+  const children = yotei.reduce((s, r) => s + Number(r['子ども人数'] || 0), 0);
+
+  const line = m => {
+    const id = m['品目ID'];
+    const cur = (stock.find(s => s.itemId === id) || {}).stock || 0;
+    const need = Math.round((co[id] ? co[id].adult * adults + co[id].child * children : 0));
+    const ord = qty[id] || 0;
+    return { id: id, name: m['品目名'], unit: m['単位'], lot: Number(m['発注ロット']) || 1,
+             stock: cur, need: need, order: ord, diff: cur + ord - need, m: m };
+  };
+  return {
+    orderId: orderId, created: created, win: win,
+    weddings: yotei.length, adults: adults, children: children, total: adults + children,
+    lines: items.filter(m => m['有効'] === true).map(line),
+    staffName: (sheetData('スタッフ').find(s => String(s['社員番号']) === String(orders[0]['操作者'])) || {})['氏名'] || '',
+  };
+}
+
+function zaikoTable(ctx, kind) {
+  const rows = ctx.lines.filter(l =>
+    kind === 'alc' ? ALC_KEEP.indexOf(String(l.m['保存区分'])) >= 0
+                   : ALC_KEEP.indexOf(String(l.m['保存区分'])) < 0);
+  const body = rows.map(l => `<tr>
+      <td class="nm">${esc(l.name)}【${esc(l.id)}】</td>
+      <td class="n">${l.stock}</td><td class="n">${l.need}</td>
+      <td class="n bold">${l.order}</td><td class="n gray">${l.diff}</td>
+      <td></td><td></td></tr>`).join('');
+  const blanks = new Array(Math.max(0, 5)).fill('<tr><td class="nm">&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>').join('');
+  return `
+  <div class="page">
+    <div class="ttl">■飲料発注/在庫確認表</div>
+    <div class="sub">${wareki(ctx.created)}　担当者　${esc(ctx.staffName)}</div>
+    <table class="hdr">
+      <tr><td rowspan="2" class="c lbl">発注対象期間</td><td class="c">${jpDate(ctx.win.from)}</td>
+          <td class="c">〜</td><td class="c">${jpDate(ctx.win.to)}</td>
+          <td class="c">施行</td><td class="c">${ctx.weddings}件</td><td class="c">${ctx.total}名</td></tr>
+      <tr><td colspan="3"></td><td class="c sm">イベント</td><td class="c">件</td><td class="c">名</td></tr>
+    </table>
+    <div class="note">※${kind === 'alc' ? 'アルコール飲料' : 'ソフトドリンク飲料'}　この確認表は、今までの発注書の鑑として添付し送付すること。</div>
+    <table class="grid">
+      <tr><th>飲料銘柄</th><th>発注時在庫数①</th><th>今週必要総数②</th><th>今週発注数③</th>
+          <th>(①+③)-②差異</th><th>バンケット責任者チェック</th><th>支配人チェック</th></tr>
+      ${body}${blanks}
+    </table>
+    <table class="sign"><tr><th>バンケット責任者</th><th>支配人</th><th>流通担当</th></tr>
+      <tr><td></td><td></td><td></td></tr></table>
+  </div>`;
+}
+
+function ndTable(ctx, group, title, kamoku, fax) {
+  const rows = ctx.lines.filter(l =>
+    String(l.m['棚卸し表'] || '').split(',').map(x => x.trim()).indexOf(group) >= 0 &&
+    ALC_KEEP.indexOf(String(l.m['保存区分'])) < 0 || false);
+  const rows2 = ctx.lines.filter(l =>
+    String(l.m['棚卸し表'] || '').split(',').map(x => x.trim()).indexOf(group) >= 0);
+  const use = group === 'G1' ? rows2.filter(l => String(l.m['発注先']) === 'S02') : rows2;
+  const body = use.map(l => `<tr>
+      <td class="nm">${esc(l.name)}</td><td class="c">${esc(l.id)}</td>
+      <td class="c">${esc(l.unit)}</td><td class="c">${l.lot}</td>
+      <td class="c big">${l.order || ''}</td><td class="c"></td></tr>`).join('');
+  const pad = new Array(Math.max(0, 6)).fill('<tr><td class="nm">&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>').join('');
+  return `
+  <div class="page">
+    <div class="nd-ttl">${esc(title)}</div>
+    <table class="ndhdr"><tr>
+      <td>科目 ${esc(kamoku)}<br>FAX ${esc(fax)}</td>
+      <td class="r">納品日　<span class="box">${jpDate(ctx.win.from)}</span><br>
+                   要求番号　<span class="box">&nbsp;</span></td></tr></table>
+    <table class="grid nd">
+      <tr><th>品名</th><th>商品コード</th><th>単位</th><th>最小ロット</th><th>納品数</th><th>合計</th></tr>
+      ${body}${pad}
+    </table>
+    <div class="r mt">発注者　ND堺　${esc(ctx.staffName)}</div>
+  </div>`;
+}
+
+function supplierSheet(ctx) {
+  const rows = ctx.lines.filter(l => String(l.m['発注先']) === 'S01' && l.order > 0);
+  const body = rows.map((l, i) => `<tr>
+      <td class="c">${i + 1}</td><td class="c">${esc(l.id)}</td>
+      <td class="nm">${esc(l.name)}</td><td class="c big">${l.order}</td>
+      <td class="c">${esc(l.unit)}</td></tr>`).join('');
+  const pad = new Array(Math.max(0, 10 - rows.length)).fill('<tr><td></td><td></td><td class="nm">&nbsp;</td><td></td><td></td></tr>').join('');
+  return `
+  <div class="page">
+    <div class="h1">発 注 書</div>
+    <div class="r">発注No. <span class="box">${esc(ctx.orderId)}</span></div>
+    <div class="to">中野外食サプライ　御中</div>
+    <div class="sm">電話 072-279-2950　　FAX 072-279-2960</div>
+    <div class="mt">【納品先】</div>
+    <table class="grid2">
+      <tr><td class="lbl">会　社</td><td>(株)日本セレモニー</td><td class="lbl">支店</td><td>ノートルダム堺</td></tr>
+      <tr><td class="lbl">住　所</td><td colspan="3">堺市中区深井清水町1351-3</td></tr>
+      <tr><td class="lbl">TEL</td><td>072-277-8014</td><td class="lbl">FAX</td><td>072-277-8037</td></tr>
+    </table>
+    <div class="mt">納品日　${jpDate(ctx.win.from)}</div>
+    <table class="grid nd">
+      <tr><th>No</th><th>コード</th><th>商 品 名</th><th>数量</th><th>単位</th></tr>
+      ${body}${pad}
+    </table>
+    <div class="r mt">発注者　ND堺　${esc(ctx.staffName)}</div>
+  </div>`;
+}
+
+const PDF_CSS = `
+<style>
+  @page { size: A4; margin: 12mm; }
+  body { font-family: "Noto Sans JP","Hiragino Sans",sans-serif; font-size: 9.5pt; color:#000; }
+  .page { page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  .ttl { font-size: 12pt; font-weight: bold; margin-bottom: 2mm; }
+  .h1 { font-size: 18pt; font-weight: bold; text-align:center; letter-spacing:.4em; margin-bottom:3mm; }
+  .nd-ttl { font-size: 16pt; font-weight: bold; text-align:center; margin-bottom:4mm; }
+  .sub { text-align: right; font-size: 9pt; border-bottom:1px solid #000; display:inline-block;
+         float:right; margin-bottom:2mm; }
+  .to { font-size: 13pt; font-weight:bold; text-decoration:underline; margin-top:3mm; }
+  .sm { font-size: 8.5pt; } .r { text-align: right; } .c { text-align:center; }
+  .mt { margin-top: 3mm; } .bold { font-weight:bold; } .gray { background:#f0f0f0; }
+  .big { font-size: 12pt; font-weight: bold; }
+  .box { border:1px solid #000; padding:1mm 6mm; display:inline-block; min-width:22mm; }
+  table { border-collapse: collapse; width: 100%; clear: both; }
+  .hdr td, .grid th, .grid td, .grid2 td, .sign th, .sign td, .ndhdr td {
+    border: 1px solid #000; padding: 1.2mm 1.5mm; }
+  .ndhdr td { border:none; }
+  .hdr .lbl { width: 28%; font-size: 11pt; }
+  .grid th { background:#fff; font-size: 8pt; text-align:center; font-weight:normal; }
+  .grid td.n { text-align: right; width: 9%; }
+  .grid td.nm { width: 30%; }
+  .grid.nd td.nm { width: 36%; }
+  .grid2 td { padding: 1.5mm; } .grid2 .lbl { width: 14%; text-align:center; background:#fafafa; }
+  .sign { width: 45%; margin-left: 55%; margin-top: 5mm; }
+  .sign th, .sign td { text-align:center; height: 9mm; font-weight:normal; }
+  .note { font-size: 9pt; margin: 1.5mm 0; }
+</style>`;
+
+/** 発注書PDFを作ってDriveに保存し、URLを返す */
+function buildHacchusho(orderId) {
+  const ctx = orderContext(orderId);
+  const html = '<html><head><meta charset="utf-8">' + PDF_CSS + '</head><body>' +
+    zaikoTable(ctx, 'alc') +
+    zaikoTable(ctx, 'soft') +
+    ndTable(ctx, 'G1', 'ND堺　パントリー発注書', '81207 1-35-6 パントリー', '072-812-3290') +
+    ndTable(ctx, 'G2', 'ND堺　ラウンジ・アフターラウンジ発注書', '81207 1-35-6 パントリー', '072-812-3290') +
+    ndTable(ctx, 'G3', 'ND堺　サロンドリンク', '81219 1-35-4', '072-812-3290') +
+    supplierSheet(ctx) +
+    '</body></html>';
+
+  const name = '発注書_' + Utilities.formatDate(ctx.win.from, 'Asia/Tokyo', 'yyyyMMdd') + '_' + orderId + '.pdf';
+  const pdf = Utilities.newBlob(html, 'text/html', name).getAs('application/pdf').setName(name);
+
+  const folder = hacchushoFolder();
+  const file = folder.createFile(pdf);
+  SS().getSheetByName('ログ').appendRow([new Date(), '', '発注書出力', orderId + ' / ' + file.getUrl()]);
+  return { url: file.getUrl(), name: name };
+}
+
+function hacchushoFolder() {
+  const ss = DriveApp.getFileById(SS().getId());
+  const parent = ss.getParents().hasNext() ? ss.getParents().next() : DriveApp.getRootFolder();
+  const it = parent.getFoldersByName('発注書');
+  return it.hasNext() ? it.next() : parent.createFolder('発注書');
+}
