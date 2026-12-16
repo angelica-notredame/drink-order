@@ -616,6 +616,20 @@ function confirmOrder(req, emp) {
 }
 
 // ============ 接続テスト ============
+/** このAPIキーで使えるモデルを一覧する。GEMINI_MODEL に何を入れるか決めるときに実行する。 */
+function listModels() {
+  const key = PROP().getProperty('GEMINI_API_KEY');
+  if (!key) { Logger.log('GEMINI_API_KEY が未設定です'); return; }
+  const resp = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',
+    { headers: { 'x-goog-api-key': key }, muteHttpExceptions: true });
+  if (resp.getResponseCode() !== 200) { Logger.log('NG: %s', resp.getContentText().slice(0, 400)); return; }
+  const list = (JSON.parse(resp.getContentText()).models || [])
+    .filter(m => (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0);
+  Logger.log('generateContent が使えるモデル %s 件', list.length);
+  list.forEach(m => Logger.log('  %s  （%s）', m.name.replace('models/', ''), m.displayName || ''));
+}
+
+
 /** 設定が正しいか順に確かめる。エディタでこの関数を選んで実行し、実行ログを見る。 */
 function testSetup() {
   const p = PROP();
