@@ -554,7 +554,8 @@ function orderWindow(baseDate, weeks) {
 }
 
 function getForecast(req) {
-  const win = orderWindow(new Date(), (req && req.weeks) || 1);
+  const base = (req && req.base) ? new Date(req.base) : new Date();
+  const win = orderWindow(base, (req && req.weeks) || 1);
   const yotei = sheetData('施行予定').filter(r => {
     const d = new Date(r['施行日']);
     return d >= win.from && d <= win.to && r['ステータス'] !== '中止';
@@ -580,8 +581,13 @@ function getForecast(req) {
     const limitWeeks = Number(m['許容在庫週数']) || 2;
     const weekly = (co[id].adult * 55 + co[id].child * 4) || need || 1;  // 1週の目安消費
     const cap = Math.max(lot, Math.round(weekly * limitWeeks));
+    // 削っても必ず満たす下限は「安全在庫を除いた今週の必要量」
+    const minCover = Math.max(0, need - cur);
     let capped = false;
-    while (order > 0 && cur + order > cap + lot) { order -= lot; capped = true; }
+    while (order - lot >= 0 && cur + order - lot >= minCover && cur + order > cap) {
+      order -= lot;
+      capped = true;
+    }
     if (order < 0) order = 0;
 
     return {
