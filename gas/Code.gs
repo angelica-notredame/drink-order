@@ -222,15 +222,32 @@ function ocr(req) {
 手書き数字を読み取り、次のJSONだけを返してください。
 {"page":{"current":枚目,"total":枚中},"rows":[{"month":月,"day":日,"hour":時,"minute":分,"hall":"R or B or V or null","adults":大人人数,"children":子ども人数,"confidence":0-1}]}
 空行は含めない。読み取りに自信がないマスは confidence を下げる。`,
-    tanaoroshi: `これは「棚卸し表」の写真です。左の列に品目名が印刷され、右に棚ごとの記入欄が並ぶ表です。
-各行の品目について、棚の列ごとの手書き数量を読み取ってください。空欄は0として扱う。
-表の見出しに書かれた棚名から、どの列がどの場所IDかを判断してください。
+    tanaoroshi: `これはアンジェリカノートルダムの「棚卸し表」の写真です。A4の印刷用紙に手書きで数量が記入されています。
+
+用紙の構造:
+- 四隅にある黒い四角（中に白い四角）は位置合わせ用のマーカー。数字ではないので無視する。
+- 見出しは「棚卸し表 G1 披露宴会場（チャンバー）（1 / 2 ページ）」のような形。G1/G2/G3 が表の種類。
+- その下に「棚卸し日 20□□年□□月□□日」と「記入者 社員番号 □□□□□□」の記入枠がある。
+- 表は 左から [品目名（印刷）] [単位（印刷）] [棚ごとの記入枠]。棚の列見出しには場所ID（R/B/V/LG/AL/SL）と場所名が印刷されている。
+
+読み取りのルール:
+- 品目名は印刷されているので、下の品目マスタと突き合わせて品目IDを決める。印刷された行の順番どおりに返す。
+- 枠の中の手書き数字だけを数量として読む。印刷文字は数量ではない。
+- 手書きで 0 と書かれていれば 0。**何も書かれていない空欄は 0 ではなく null を返す**（記入漏れとして扱うため）。
+- 二重線で消して横に書き直してある場合は、書き直した後の数字を採用する。
+- 読み取りに自信がない枠は confidence を下げる。
+- この写真に写っているページの行だけを返す。写っていない品目は含めない。
+
 場所マスタ:
 ${locList}
 品目マスタ:
 ${itemList}
+
 JSONだけを返す:
-{"group":"G1 or G2 or G3","columns":["場所ID","場所ID"],"rows":[{"itemId":"品目ID","qty":{"場所ID":数量,"場所ID":数量},"confidence":0-1}]}`,
+{"group":"G1 or G2 or G3","page":"1/2 のような文字列 or null",
+ "date":"YYYY-MM-DD or null","empNo":"6桁の社員番号 or null",
+ "columns":["場所ID","場所ID"],
+ "rows":[{"itemId":"品目ID","qty":{"場所ID":数量 or null},"confidence":0-1}]}`,
     nouhin: `これは酒販店の「納品書」の写真です。伝票番号・納品日・各行の商品コード・商品名・数量を抽出してください。
 数量は「ケース」と「バラ」の欄に分かれています。ケース数×入数＋バラ数 を実本数として qty に入れ、
 ケース数と入数が読み取れた場合は cases と perCase にも入れてください。
@@ -300,17 +317,23 @@ function submitYotei(req, emp) {
 
 function submitTanaoroshi(req, emp) {
   const sh = SS().getSheetByName('棚卸し');
-  const now = new Date();
-  let n = 0;
-  req.rows.forEach(r => {
-    // r.qty は {場所ID: 数量} のオブジェクト
+  // 紙に書かれた棚卸し日があればそれを使う。無ければ送信時刻。
+  const stamp = req.date ? new Date(req.date + 'T12:00:00+09:00') : new Date();
+  const rows = [];
+  let skipped = 0;
+  (req.rows || []).forEach(r => {
+    // r.qty は {場所ID: 数量} のオブジェクト。null/空は未記入として保存しない。
     Object.keys(r.qty || {}).forEach(locId => {
-      sh.appendRow([now, r.itemId, locId, Number(r.qty[locId]) || 0, emp.no]);
-      n++;
+      const v = r.qty[locId];
+      if (v === null || v === undefined || v === '') { skipped++; return; }
+      rows.push([stamp, r.itemId, locId, Number(v) || 0, emp.no]);
     });
   });
-  recordConsumption(now);
-  return { saved: n };
+  if (rows.length) {
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, 5).setValues(rows);
+  }
+  recordConsumption(stamp);
+  return { saved: rows.length, skipped: skipped };
 }
 
 function submitNouhin(req, emp) {

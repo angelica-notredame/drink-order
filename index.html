@@ -276,12 +276,22 @@ function renderConfirm() {
   if (cap.type === 'tanaoroshi') {
     const cols = r.columns || [];
     const colName = id => { const c = (masters.locations||[]).find(x => x['場所ID'] === id); return c ? c['場所名'] : id; };
-    b.innerHTML = `<p class="note">棚卸し表: <b>${r.group || ''}</b></p>` +
+    let blanks = 0;
+    const cell = (x, i, c) => {
+      const v = (x.qty && x.qty[c] !== undefined) ? x.qty[c] : null;
+      const empty = (v === null || v === '');
+      if (empty) blanks++;
+      return `<td><input type="number" style="width:56px" class="${empty ? 'lowconf' : lc(x.confidence)}" data-i="${i}" data-k="qty" data-loc="${c}" value="${empty ? '' : v}" placeholder="?"></td>`;
+    };
+    const body = r.rows.map((x, i) => `<tr><td>${itemName(x.itemId)}</td>` +
+        cols.map(c => cell(x, i, c)).join('') + `</tr>`).join('');
+    b.innerHTML = `<p class="note">棚卸し表: <b>${r.group || ''}</b>` +
+      (r.page ? ` <span>（${r.page} ページ）</span>` : '') +
+      (r.date ? ` ／ 棚卸し日 <b>${r.date}</b>` : ' ／ <b>棚卸し日が読めませんでした</b>') + `</p>` +
+      (blanks ? `<p class="note" style="color:#c0392b">未記入が ${blanks} か所あります。数えて入力するか、0 を入れてください。空のまま登録すると、その棚の在庫は更新されません。</p>` : '') +
       `<div style="overflow-x:auto"><table><tr><th>品目</th>` +
       cols.map(c => `<th style="text-align:center">${colName(c)}</th>`).join('') + `</tr>` +
-      r.rows.map((x, i) => `<tr><td>${itemName(x.itemId)}</td>` +
-        cols.map(c => `<td><input type="number" style="width:56px" class="${lc(x.confidence)}" data-i="${i}" data-k="qty" data-loc="${c}" value="${(x.qty && x.qty[c] !== undefined) ? x.qty[c] : 0}"></td>`).join('') +
-        `</tr>`).join('') + `</table></div>`;
+      body + `</table></div>`;
   } else if (cap.type === 'yotei') {
     b.innerHTML = `<table><tr><th>施行日</th><th>挙式</th><th>大人</th><th>子ども</th></tr>` +
       r.rows.map((x, i) => `<tr>
@@ -319,7 +329,7 @@ function collectEdits() {
     const i = +inp.dataset.i, k = inp.dataset.k, row = cap.result.rows[i];
     if (k === 'date') { const [m, d] = inp.value.split('/'); row.month = +m; row.day = +d; }
     else if (k === 'time') { const [h, mi] = inp.value.split(':'); row.hour = +h; row.minute = +mi; }
-    else if (inp.dataset.loc) { row.qty = row.qty || {}; row.qty[inp.dataset.loc] = +inp.value; }
+    else if (inp.dataset.loc) { row.qty = row.qty || {}; row.qty[inp.dataset.loc] = (inp.value === '') ? null : +inp.value; }
     else row[k] = +inp.value;
   });
 }
@@ -340,7 +350,7 @@ async function submitConfirmed() {
     const res = await api(actions[cap.type], {
       rows: cap.result.rows, date: cap.result.date,
       supplier: cap.result.supplier, slipNo: cap.result.slipNo, group: cap.result.group });
-    document.getElementById('doneMsg').textContent = `${res.saved}件を登録（担当: ${me.name}）`;
+    document.getElementById('doneMsg').textContent = `${res.saved}件を登録（担当: ${me.name}）` + (res.skipped ? `　※未記入 ${res.skipped} か所は登録していません` : '');
     go('pg-done');
   } catch (e) { el.textContent = e.message; el.style.display = 'block'; }
 }
