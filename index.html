@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>ドリンク発注 | アンジェリカノートルダム</title>
+<meta name="claude:search" content="結婚式場のドリンク在庫・発注管理アプリ。施行予定表・棚卸し表・納品書をスマホで撮影するとAIが数字を読み取り、在庫計算と発注予測を行う。社員番号でログインする業務ツールで、スマホ向けの縦長画面。デモモードではサンプルデータで操作を試せる。">
+<style>
+:root{
+  --ink:#1a1a1a; --sub:#6b6b6b; --line:#e3e0db; --bg:#faf9f7;
+  --accent:#8a6d3b; --accent-soft:#f3ede2; --ok:#2e7d32; --warn:#c62828;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink);font-size:16px}
+.page{display:none;max-width:480px;margin:0 auto;padding:16px 16px 90px}
+.page.on{display:block}
+header{position:sticky;top:0;background:var(--bg);padding:14px 0 10px;border-bottom:1px solid var(--line);margin-bottom:16px;display:flex;align-items:center;gap:10px;z-index:5}
+header h1{font-size:17px;font-weight:600;flex:1}
+header .who{font-size:12px;color:var(--sub)}
+.back{border:none;background:none;font-size:22px;color:var(--accent);padding:4px 8px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.big{display:flex;align-items:center;gap:14px;width:100%;background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 16px;margin-bottom:12px;font-size:16px;font-weight:600;color:var(--ink)}
+.big .ic{font-size:26px}
+.big small{display:block;font-weight:400;font-size:12px;color:var(--sub);margin-top:2px}
+button.primary{width:100%;background:var(--accent);color:#fff;border:none;border-radius:12px;padding:15px;font-size:16px;font-weight:600}
+button.ghost{width:100%;background:none;color:var(--accent);border:1px solid var(--accent);border-radius:12px;padding:13px;font-size:15px;margin-top:8px}
+button:disabled{opacity:.4}
+input[type=text],input[type=number],input[type=password],input[type=tel],input[type=date],input[type=time]{width:100%;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:17px;background:#fff}
+.pin{letter-spacing:.5em;text-align:center;font-size:22px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:600;color:var(--sub);font-size:12px;text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+td{padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
+td input{width:62px;padding:8px 6px;text-align:right;font-size:16px}
+td input.wide{width:80px}
+.lowconf{background:#fff3e0;border-color:#ffb74d}
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
+.note{font-size:12px;color:var(--sub);line-height:1.6;margin-top:8px}
+.msg{padding:12px;border-radius:10px;font-size:14px;margin-bottom:12px;display:none}
+.msg.err{display:block;background:#fdecea;color:var(--warn)}
+.msg.ok{display:block;background:#e8f5e9;color:var(--ok)}
+.spin{display:none;text-align:center;padding:30px;color:var(--sub)}
+.spin.on{display:block}
+.spin .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--accent);animation:b 1s infinite alternate;margin:0 3px}
+.spin .dot:nth-child(2){animation-delay:.2s}.spin .dot:nth-child(3){animation-delay:.4s}
+@keyframes b{to{transform:translateY(-8px);opacity:.4}}
+.photo-prev{width:100%;border-radius:10px;border:1px solid var(--line);margin-bottom:12px}
+.stat{display:flex;gap:8px;margin-bottom:12px}
+.stat .s{flex:1;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+.stat .s b{display:block;font-size:22px}
+.stat .s span{font-size:11px;color:var(--sub)}
+.demo-band{background:#263238;color:#fff;font-size:12px;text-align:center;padding:6px;position:sticky;top:0;z-index:10}
+.ver{text-align:center;font-size:11px;color:var(--sub);margin-top:24px}
+</style>
+</head>
+<body>
+<div id="demoBand" class="demo-band" style="display:none">デモモード（GAS未接続・データは保存されません）</div>
+
+<!-- ============ ログイン ============ -->
+<div class="page on" id="pg-login">
+  <div style="text-align:center;margin:48px 0 32px">
+    <div style="font-size:34px">🥂</div>
+    <h1 style="font-size:20px;margin-top:8px">ドリンク発注</h1>
+    <div style="font-size:12px;color:var(--sub);margin-top:4px">アンジェリカノートルダム</div>
+  </div>
+  <div class="card">
+    <div class="msg err" id="loginErr"></div>
+    <label class="note" style="margin:0 0 6px">社員番号（6桁）</label>
+    <input type="tel" id="empNo" class="pin" maxlength="6" inputmode="numeric" placeholder="______">
+    <div style="height:14px"></div>
+    <button class="primary" onclick="doLogin()">ログイン</button>
+  </div>
+  <div class="ver">v0.1</div>
+</div>
+
+<!-- ============ ホーム ============ -->
+<div class="page" id="pg-home">
+  <header><h1>メニュー</h1><span class="who" id="whoName"></span></header>
+  <button class="big" onclick="startCapture('yotei')"><span class="ic">📅</span><span>施行予定表を撮る<small>翌週・翌々週の予定を登録</small></span></button>
+  <button class="big" onclick="startCapture('tanaoroshi')"><span class="ic">📋</span><span>棚卸し表を撮る<small>披露宴後の在庫を登録</small></span></button>
+  <button class="big" onclick="startCapture('nouhin')"><span class="ic">🚚</span><span>納品書を撮る<small>届いた分を入庫登録</small></span></button>
+  <button class="big" onclick="showStock()"><span class="ic">🍾</span><span>現在の在庫<small>最新棚卸し＋入出庫から算出</small></span></button>
+  <div id="adminMenu" style="display:none">
+    <button class="big" onclick="showForecast()"><span class="ic">📈</span><span>発注予測・発注<small>管理者のみ</small></span></button>
+    <button class="big" onclick="startCapture('hacchusho')"><span class="ic">🗂</span><span>過去の発注書を取り込む<small>予測の初期データ作成</small></span></button>
+  </div>
+  <button class="ghost" onclick="logout()">ログアウト</button>
+</div>
+
+<!-- ============ 撮影 ============ -->
+<div class="page" id="pg-capture">
+  <header><button class="back" onclick="go('pg-home')">‹</button><h1 id="capTitle"></h1></header>
+  <div class="card">
+    <p class="note" id="capHint" style="margin:0 0 12px"></p>
+    <img id="capPrev" class="photo-prev" style="display:none">
+    <input type="file" id="capFile" accept="image/*" capture="environment" style="display:none" onchange="onPhoto(this)">
+    <button class="primary" onclick="document.getElementById('capFile').click()">📷 カメラで撮る／写真を選ぶ</button>
+    <button class="ghost" id="capSend" style="display:none" onclick="sendOcr()">この写真で読み取る</button>
+  </div>
+  <div class="spin" id="capSpin"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="note">読み取り中…（10秒ほど）</div></div>
+  <div class="msg err" id="capErr"></div>
+</div>
+
+<!-- ============ 確認 ============ -->
+<div class="page" id="pg-confirm">
+  <header><button class="back" onclick="go('pg-capture')">‹</button><h1>読み取り結果の確認</h1></header>
+  <div class="card">
+    <p class="note" style="margin:0 0 10px">⚠️ オレンジ色のマスは自信度が低い項目。必ず紙と見比べて直してから確定。</p>
+    <div id="confirmBody"></div>
+  </div>
+  <button class="primary" onclick="submitConfirmed()">この内容で確定する</button>
+  <div class="msg err" id="cfErr"></div>
+</div>
+
+<!-- ============ 在庫 ============ -->
+<div class="page" id="pg-stock">
+  <header><button class="back" onclick="go('pg-home')">‹</button><h1>現在の在庫</h1></header>
+  <div class="card"><div id="stockBody">読み込み中…</div></div>
+</div>
+
+<!-- ============ 予測・発注 ============ -->
+<div class="page" id="pg-forecast">
+  <header><button class="back" onclick="go('pg-home')">‹</button><h1>発注予測（14日先まで）</h1></header>
+  <div class="stat" id="fcStat"></div>
+  <div class="card"><div id="fcBody">読み込み中…</div></div>
+  <button class="primary" id="fcOrder" onclick="confirmOrder()">発注として確定する</button>
+  <p class="note">確定するとスプレッドシートの「発注」に記録されます。発注書の出力は様式確定後に対応。</p>
+  <div class="msg ok" id="fcOk"></div><div class="msg err" id="fcErr"></div>
+</div>
+
+<!-- ============ 完了 ============ -->
+<div class="page" id="pg-done">
+  <div style="text-align:center;margin-top:90px">
+    <div style="font-size:48px">✅</div>
+    <h1 style="margin:14px 0 6px">登録しました</h1>
+    <p class="note" id="doneMsg"></p>
+    <div style="height:24px"></div>
+    <button class="primary" onclick="go('pg-home')">メニューへ戻る</button>
+  </div>
+</div>
+
+<script>
+// ================= 設定 =================
+const GAS_URL = "";   // ← GASデプロイ後のURLを貼る。空ならデモモード
+const DEMO = !GAS_URL;
+
+// ================= 状態 =================
+let me = null;              // {no,name,role}
+let masters = { items: [] };
+let cap = { type: null, b64: null, mime: null, result: null };
+
+const CAP_META = {
+  yotei:      { t:'施行予定表を撮る', h:'四隅の■が全部入るように、真上から撮ってください。影がかかってもOK。' },
+  tanaoroshi: { t:'棚卸し表を撮る',   h:'四隅の■が全部入るように撮影。数字がブレないように一呼吸おいて。' },
+  nouhin:     { t:'納品書を撮る',     h:'伝票全体が入るように撮影。複数枚ある場合は1枚ずつ。' },
+  hacchusho:  { t:'過去の発注書を取り込む', h:'過去の発注書を1枚ずつ撮影。日付と数量が写っていればOK。' },
+};
+
+// ================= 通信 =================
+async function api(action, body = {}) {
+  if (DEMO) return demoApi(action, body);
+  const r = await fetch(GAS_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },  // GASのCORS回避
+    body: JSON.stringify({ action, empNo: me ? me.no : body.empNo, ...body }),
+  });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error);
+  return j.data;
+}
+
+// ================= 画面遷移 =================
+function go(id) { document.querySelectorAll('.page').forEach(p => p.classList.remove('on'));
+  document.getElementById(id).classList.add('on'); window.scrollTo(0, 0); }
+
+// ================= ログイン =================
+async function doLogin() {
+  const no = document.getElementById('empNo').value.trim();
+  const err = document.getElementById('loginErr'); err.className = 'msg err'; err.style.display = 'none';
+  if (!/^\d{6}$/.test(no)) { err.textContent = '6桁の社員番号を入力してください'; err.style.display = 'block'; return; }
+  try {
+    me = await api('login', { empNo: no });
+    masters = await api('getMasters');
+    document.getElementById('whoName').textContent = me.name;
+    document.getElementById('adminMenu').style.display = me.role === 'admin' ? 'block' : 'none';
+    go('pg-home');
+  } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+}
+function logout() { me = null; document.getElementById('empNo').value = ''; go('pg-login'); }
+
+// ================= 撮影 → OCR =================
+function startCapture(type) {
+  cap = { type, b64: null, mime: null, result: null };
+  document.getElementById('capTitle').textContent = CAP_META[type].t;
+  document.getElementById('capHint').textContent = CAP_META[type].h;
+  document.getElementById('capPrev').style.display = 'none';
+  document.getElementById('capSend').style.display = 'none';
+  document.getElementById('capErr').style.display = 'none';
+  document.getElementById('capFile').value = '';
+  go('pg-capture');
+}
+
+function onPhoto(input) {
+  const f = input.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    // 長辺1600pxに縮小してアップロードを軽くする
+    const img = new Image();
+    img.onload = () => {
+      const sc = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = img.width * sc; cv.height = img.height * sc;
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      const url = cv.toDataURL('image/jpeg', 0.85);
+      cap.b64 = url.split(',')[1]; cap.mime = 'image/jpeg';
+      const pv = document.getElementById('capPrev'); pv.src = url; pv.style.display = 'block';
+      document.getElementById('capSend').style.display = 'block';
+    };
+    img.src = rd.result;
+  };
+  rd.readAsDataURL(f);
+}
+
+async function sendOcr() {
+  const spin = document.getElementById('capSpin'); spin.classList.add('on');
+  document.getElementById('capSend').disabled = true;
+  document.getElementById('capErr').style.display = 'none';
+  try {
+    cap.result = await api('ocr', { docType: cap.type, image: cap.b64, mime: cap.mime });
+    renderConfirm();
+    go('pg-confirm');
+  } catch (e) {
+    const el = document.getElementById('capErr'); el.textContent = '読み取り失敗：' + e.message; el.style.display = 'block';
+  } finally { spin.classList.remove('on'); document.getElementById('capSend').disabled = false; }
+}
+
+// ================= 確認画面 =================
+function itemName(id) { const m = masters.items.find(i => i['品目ID'] === id); return m ? m['品目名'] : (id || '—'); }
+
+function renderConfirm() {
+  const b = document.getElementById('confirmBody');
+  const r = cap.result;
+  const lc = c => (c !== undefined && c < 0.8) ? 'lowconf' : '';
+  if (cap.type === 'yotei') {
+    b.innerHTML = `<table><tr><th>施行日</th><th>挙式</th><th>大人</th><th>子ども</th></tr>` +
+      r.rows.map((x, i) => `<tr>
+        <td><input class="wide ${lc(x.confidence)}" data-i="${i}" data-k="date" value="${x.month}/${x.day}"></td>
+        <td><input class="wide ${lc(x.confidence)}" data-i="${i}" data-k="time" value="${p2(x.hour)}:${p2(x.minute)}"></td>
+        <td><input type="number" class="${lc(x.confidence)}" data-i="${i}" data-k="adults" value="${x.adults}"></td>
+        <td><input type="number" class="${lc(x.confidence)}" data-i="${i}" data-k="children" value="${x.children}"></td>
+      </tr>`).join('') + `</table>`;
+  } else if (cap.type === 'tanaoroshi') {
+    b.innerHTML = `<table><tr><th>品目</th><th>数量</th></tr>` +
+      r.rows.map((x, i) => `<tr><td>${itemName(x.itemId)}</td>
+        <td><input type="number" class="${lc(x.confidence)}" data-i="${i}" data-k="qty" value="${x.qty}"></td></tr>`).join('') + `</table>`;
+  } else {
+    b.innerHTML = (r.date ? `<p class="note">伝票日付: <b>${r.date}</b></p>` : '') +
+      `<table><tr><th>品名</th><th>数量</th></tr>` +
+      r.rows.map((x, i) => `<tr><td>${x.itemId ? itemName(x.itemId) : (x.rawName || '')}${x.itemId ? '' : ' <span class="tag">未対応品</span>'}</td>
+        <td><input type="number" class="${lc(x.confidence)}" data-i="${i}" data-k="qty" value="${x.qty}"></td></tr>`).join('') + `</table>`;
+  }
+}
+function p2(n){return String(n).padStart(2,'0')}
+
+function collectEdits() {
+  document.querySelectorAll('#confirmBody input').forEach(inp => {
+    const i = +inp.dataset.i, k = inp.dataset.k, row = cap.result.rows[i];
+    if (k === 'date') { const [m, d] = inp.value.split('/'); row.month = +m; row.day = +d; }
+    else if (k === 'time') { const [h, mi] = inp.value.split(':'); row.hour = +h; row.minute = +mi; }
+    else row[k] = +inp.value;
+  });
+}
+
+async function submitConfirmed() {
+  collectEdits();
+  const actions = { yotei: 'submitYotei', tanaoroshi: 'submitTanaoroshi', nouhin: 'submitNouhin', hacchusho: 'submitKako' };
+  try {
+    const res = await api(actions[cap.type], { rows: cap.result.rows, date: cap.result.date });
+    document.getElementById('doneMsg').textContent = `${res.saved}件を登録（担当: ${me.name}）`;
+    go('pg-done');
+  } catch (e) { const el = document.getElementById('cfErr'); el.textContent = e.message; el.style.display = 'block'; }
+}
+
+// ================= 在庫 =================
+async function showStock() {
+  go('pg-stock');
+  const b = document.getElementById('stockBody'); b.textContent = '読み込み中…';
+  try {
+    const rows = await api('getStock');
+    b.innerHTML = `<table><tr><th>品目</th><th style="text-align:right">在庫</th></tr>` +
+      rows.map(r => `<tr><td>${r.name}</td><td style="text-align:right"><b>${r.stock}</b> ${r.unit}</td></tr>`).join('') + `</table>`;
+  } catch (e) { b.textContent = e.message; }
+}
+
+// ================= 予測・発注 =================
+let fcData = null;
+async function showForecast() {
+  go('pg-forecast');
+  const b = document.getElementById('fcBody'); b.textContent = '読み込み中…';
+  try {
+    fcData = await api('getForecast');
+    document.getElementById('fcStat').innerHTML =
+      `<div class="s"><b>${fcData.weddings}</b><span>施行</span></div>
+       <div class="s"><b>${fcData.adults}</b><span>大人</span></div>
+       <div class="s"><b>${fcData.children}</b><span>子ども</span></div>`;
+    b.innerHTML = `<table><tr><th>品目</th><th>必要</th><th>在庫</th><th>発注</th></tr>` +
+      fcData.lines.map((l, i) => `<tr><td>${l.name}<br><span class="tag">${l.coefSource}係数</span></td>
+        <td>${l.need}</td><td>${l.stock}</td>
+        <td><input type="number" data-fi="${i}" value="${l.order}"></td></tr>`).join('') + `</table>`;
+  } catch (e) { b.textContent = e.message; }
+}
+
+async function confirmOrder() {
+  document.querySelectorAll('#fcBody input').forEach(inp => { fcData.lines[+inp.dataset.fi].order = +inp.value; });
+  try {
+    const res = await api('confirmOrder', { lines: fcData.lines });
+    const ok = document.getElementById('fcOk'); ok.textContent = `発注 ${res.orderId} として記録しました（${res.lines}品目）`; ok.style.display = 'block';
+  } catch (e) { const el = document.getElementById('fcErr'); el.textContent = e.message; el.style.display = 'block'; }
+}
+
+// ================= デモモード =================
+function demoApi(action, body) {
+  const items = [
+    { '品目ID':'D01','品目名':'瓶ビール（中瓶）','単位':'本' },
+    { '品目ID':'D02','品目名':'ウーロン茶（2L）','単位':'本' },
+    { '品目ID':'D03','品目名':'オレンジジュース（1L）','単位':'本' },
+  ];
+  const d = {
+    login: { no: body.empNo, name: 'デモ 太郎', role: 'admin' },
+    getMasters: { items },
+    ocr: cap.type === 'yotei'
+      ? { rows: [ { month:12, day:20, hour:10, minute:30, adults:82, children:4, confidence:.95 },
+                  { month:12, day:20, hour:15, minute:0,  adults:61, children:2, confidence:.62 },
+                  { month:12, day:21, hour:11, minute:0,  adults:95, children:7, confidence:.9 } ] }
+      : cap.type === 'tanaoroshi'
+      ? { rows: [ { itemId:'D01', qty:38, confidence:.97 }, { itemId:'D02', qty:11, confidence:.71 }, { itemId:'D03', qty:9, confidence:.93 } ] }
+      : { date:'2026-12-10', rows: [ { itemId:'D01', rawName:'キリン一番搾り 中瓶', qty:48, unit:'本', confidence:.94 },
+                                      { itemId:null, rawName:'炭酸水 500ml', qty:24, unit:'本', confidence:.88 } ] },
+    submitYotei: { saved: 3 }, submitTanaoroshi: { saved: 3 }, submitNouhin: { saved: 2 }, submitKako: { saved: 2 },
+    getStock: [ { name:'瓶ビール（中瓶）', unit:'本', stock:38 }, { name:'ウーロン茶（2L）', unit:'本', stock:11 }, { name:'オレンジジュース（1L）', unit:'本', stock:9 } ],
+    getForecast: { weddings:3, adults:238, children:13, lines: [
+      { itemId:'D01', name:'瓶ビール（中瓶）', unit:'本', need:285.6, stock:38, safety:24, order:288, coefSource:'マスタ' },
+      { itemId:'D02', name:'ウーロン茶（2L）', unit:'本', need:27.1, stock:11, safety:6, order:24, coefSource:'マスタ' },
+      { itemId:'D03', name:'オレンジジュース（1L）', unit:'本', need:15.8, stock:9, safety:6, order:18, coefSource:'マスタ' } ] },
+    confirmOrder: { orderId:'H202612141800', lines:3 },
+  };
+  return new Promise(res => setTimeout(() => res(d[action]), action === 'ocr' ? 1200 : 300));
+}
+
+if (DEMO) document.getElementById('demoBand').style.display = 'block';
+</script>
+</body>
+</html>
