@@ -6,7 +6,7 @@
  *  2. プロジェクトの設定 > スクリプト プロパティに追加:
  *       SPREADSHEET_ID = ドリンク発注DB のID（URLの /d/ と /edit の間）
  *       GEMINI_API_KEY = AI Studioで発行したキー
- *       GEMINI_MODEL   = gemini-2.5-flash   （変更可）
+ *       GEMINI_MODEL   = gemini-3.6-flash   （変更可）
  *  3. エディタで initSetup() を1回実行（不足シートの作成・初期化）
  *  4. デプロイ > 新しいデプロイ > ウェブアプリ
  *       実行ユーザー: 自分 ／ アクセス: 全員
@@ -191,7 +191,7 @@ function ocr(req) {
   // req.image: base64 (dataURLのヘッダなし), req.mime: image/jpeg など
   const key = PROP().getProperty('GEMINI_API_KEY');
   if (!key) throw new Error('GEMINI_API_KEY が未設定です');
-  const model = PROP().getProperty('GEMINI_MODEL') || 'gemini-2.5-flash';
+  const model = PROP().getProperty('GEMINI_MODEL') || 'gemini-3.6-flash';
 
   const items = sheetData('ドリンクマスタ').filter(r => r['有効'] === true);
   const locs = sheetData('保管場所マスタ');
@@ -634,7 +634,7 @@ function listModels() {
 function testSetup() {
   const p = PROP();
   const key = p.getProperty('GEMINI_API_KEY') || '';
-  const model = p.getProperty('GEMINI_MODEL') || 'gemini-2.5-flash';
+  const model = p.getProperty('GEMINI_MODEL') || 'gemini-3.6-flash';
   const sid = p.getProperty('SPREADSHEET_ID') || '';
 
   Logger.log('--- スクリプト プロパティ ---');
