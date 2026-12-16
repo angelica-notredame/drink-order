@@ -242,9 +242,13 @@ JSONだけを返す: {"date":"YYYY-MM-DD","supplier":"S01 or S02 or null","rows"
     generationConfig: { response_mime_type: 'application/json', temperature: 0 },
   };
 
+  // キーは x-goog-api-key ヘッダーで渡す。
+  // 2026年5月以降 AI Studio が発行する認証キー（AQ. で始まる）はヘッダー方式が必要で、
+  // 従来の AIza キーでも同じ書き方で動く。
   const resp = UrlFetchApp.fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
-    { method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true }
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key },
+      payload: JSON.stringify(payload), muteHttpExceptions: true }
   );
   if (resp.getResponseCode() !== 200) throw new Error('Gemini APIエラー: ' + resp.getContentText().slice(0, 300));
   const body = JSON.parse(resp.getContentText());
@@ -623,9 +627,8 @@ function testSetup() {
   Logger.log('SPREADSHEET_ID : %s', sid ? sid.slice(0, 8) + '…（' + sid.length + '文字）' : '未設定');
   Logger.log('GEMINI_MODEL   : %s', model);
   Logger.log('GEMINI_API_KEY : %s', key ? key.slice(0, 4) + '…（' + key.length + '文字）' : '未設定');
-  if (key && key.indexOf('AIza') !== 0) {
-    Logger.log('  ※注意: 通常のGemini APIキーは "AIza" で始まります。別の値が入っている可能性があります。');
-  }
+  Logger.log('キー種別     : %s', key.indexOf('AQ.') === 0 ? '認証キー（2026年5月以降の新形式）'
+             : key.indexOf('AIza') === 0 ? '標準キー（旧形式）' : '不明');
 
   Logger.log('--- スプレッドシート ---');
   try {
@@ -639,8 +642,9 @@ function testSetup() {
   Logger.log('--- Gemini API ---');
   if (!key) { Logger.log('NG: APIキーが未設定'); return; }
   const resp = UrlFetchApp.fetch(
-    'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + key,
+    'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
     { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { 'x-goog-api-key': key },
       payload: JSON.stringify({ contents: [{ parts: [{ text: '「接続OK」とだけ返してください。' }] }] }) });
   const code = resp.getResponseCode();
   Logger.log('HTTP %s', code);
