@@ -1,19 +1,24 @@
 /**
- * アンジェリカノートルダム ドリンク発注アプリ v0.1 — GASバックエンド
+ * アンジェリカノートルダム ドリンク発注アプリ v0.7 — GASバックエンド
  *
  * セットアップ:
- *  1. 新規スプレッドシートを作成（アンジェリカのGoogleアカウントで）
- *  2. 拡張機能 > Apps Script にこのファイルを貼り付け
- *  3. エディタで initSetup() を1回実行（シート初期化）
- *  4. プロジェクトの設定 > スクリプト プロパティに追加:
+ *  1. script.google.com で新規プロジェクトを作成し、このファイルと Hacchusho.gs を貼り付け
+ *  2. プロジェクトの設定 > スクリプト プロパティに追加:
+ *       SPREADSHEET_ID = ドリンク発注DB のID（URLの /d/ と /edit の間）
  *       GEMINI_API_KEY = AI Studioで発行したキー
  *       GEMINI_MODEL   = gemini-2.5-flash   （変更可）
- *  5. デプロイ > 新しいデプロイ > ウェブアプリ
+ *  3. エディタで initSetup() を1回実行（不足シートの作成・初期化）
+ *  4. デプロイ > 新しいデプロイ > ウェブアプリ
  *       実行ユーザー: 自分 ／ アクセス: 全員
- *  6. 発行されたURLを index.html の GAS_URL に設定
+ *  5. 発行されたURLを index.html の GAS_URL に設定
  */
 
-const SS = () => SpreadsheetApp.getActiveSpreadsheet();
+const PROP = () => PropertiesService.getScriptProperties();
+const SS = () => {
+  const id = PROP().getProperty('SPREADSHEET_ID');
+  if (!id) throw new Error('SPREADSHEET_ID が未設定です（スクリプト プロパティ）');
+  return SpreadsheetApp.openById(id);
+};
 
 // ============ シート定義 ============
 const SHEETS = {
@@ -28,6 +33,8 @@ const SHEETS = {
   '消費実績':     ['期間開始', '期間終了', '品目ID', '消費量', '期間内大人', '期間内子ども'],
   '過去発注':     ['発注日', '発注先', '品目名', '品目ID', '数量', '単位', '取込日時', '取込者'],
   '過去納品':     ['納品日', '発注先', '品目名', '品目ID', '数量', '単位', '伝票番号', '取込日時', '取込者'],
+  '商品コード対応': ['発注先', '先方商品コード', '伝票上の品名', '品目ID', '品目名（社内）', '入数', '備考'],
+  '週次実績':     ['発注対象週', '施行件数', '帳票人数', '予定表大人', '予定表子ども'],
   'ログ':         ['日時', '社員番号', '操作', '詳細'],
 };
 
@@ -149,7 +156,7 @@ function log(empNo, action, detail) {
 
 function getMasters() {
   const locs = sheetData('保管場所マスタ').filter(r => r['有効'] === true)
-    .sort((a, b) => a['棚卸し順'] - b['棚卸し順']);
+    .sort((a, b) => (String(a['棚卸し表']).localeCompare(String(b['棚卸し表']))) || (a['列順'] - b['列順']));
   return {
     items: sheetData('ドリンクマスタ').filter(r => r['有効'] === true)
       .sort((a, b) => a['表示順'] - b['表示順']),
@@ -182,9 +189,9 @@ function getStocktakeSheets() { return stocktakeSheets(); }
 function ocr(req) {
   // req.docType: yotei | tanaoroshi | nouhin | hacchusho(過去発注書)
   // req.image: base64 (dataURLのヘッダなし), req.mime: image/jpeg など
-  const key = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
+  const key = PROP().getProperty('GEMINI_API_KEY');
   if (!key) throw new Error('GEMINI_API_KEY が未設定です');
-  const model = PropertiesService.getScriptProperties().getProperty('GEMINI_MODEL') || 'gemini-2.5-flash';
+  const model = PROP().getProperty('GEMINI_MODEL') || 'gemini-2.5-flash';
 
   const items = sheetData('ドリンクマスタ').filter(r => r['有効'] === true);
   const locs = sheetData('保管場所マスタ');
@@ -242,17 +249,17 @@ JSONだけを返す: {"date":"YYYY-MM-DD","supplier":"S01 or S02 or null","rows"
   if (resp.getResponseCode() !== 200) throw new Error('Gemini APIエラー: ' + resp.getContentText().slice(0, 300));
   const body = JSON.parse(resp.getContentText());
   const text = body.candidates[0].content.parts[0].text;
-  const out = JSON.parse(text);
+  const parsed = JSON.parse(text);
 
   // 納品書は、読み取った先方コード／品名を内部の品目IDへ自動で突き合わせる
-  if ((req.docType === 'nouhin' || req.docType === 'kakoNouhin') && out.rows) {
-    out.rows.forEach(r => {
+  if ((req.docType === 'nouhin' || req.docType === 'kakoNouhin') && parsed.rows) {
+    parsed.rows.forEach(r => {
       if (r.itemId) return;
-      const m = mapSupplierItem(out.supplier || req.supplier, r.supplierCode, r.rawName);
+      const m = mapSupplierItem(parsed.supplier || req.supplier, r.supplierCode, r.rawName);
       r.itemId = m.itemId; r.matchedBy = m.by;
     });
   }
-  return out;
+  return parsed;
 }
 
 // ============ 登録系 ============
