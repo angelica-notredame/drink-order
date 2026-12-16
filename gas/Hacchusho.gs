@@ -58,11 +58,11 @@ function zaikoTable(ctx, kind) {
     kind === 'alc' ? ALC_KEEP.indexOf(String(l.m['保存区分'])) >= 0
                    : ALC_KEEP.indexOf(String(l.m['保存区分'])) < 0);
   const body = rows.map(l => `<tr>
-      <td class="nm">${esc(l.name)}【${esc(l.id)}】</td>
+      <td class="nm">${esc(l.name)}</td><td class="cd">${esc(l.id)}</td>
       <td class="n">${l.stock}</td><td class="n">${l.need}</td>
       <td class="n bold">${l.order}</td><td class="n gray">${l.diff}</td>
       <td></td><td></td></tr>`).join('');
-  const blanks = new Array(Math.max(0, 5)).fill('<tr><td class="nm">&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>').join('');
+  const blanks = new Array(2).fill('<tr><td class="nm">&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>').join('');
   return `
   <div class="page">
     <div class="ttl">■飲料発注/在庫確認表</div>
@@ -75,8 +75,8 @@ function zaikoTable(ctx, kind) {
     </table>
     <div class="note">※${kind === 'alc' ? 'アルコール飲料' : 'ソフトドリンク飲料'}　この確認表は、今までの発注書の鑑として添付し送付すること。</div>
     <table class="grid">
-      <tr><th>飲料銘柄</th><th>発注時在庫数①</th><th>今週必要総数②</th><th>今週発注数③</th>
-          <th>(①+③)-②差異</th><th>バンケット責任者チェック</th><th>支配人チェック</th></tr>
+      <tr><th>飲料銘柄</th><th>コード</th><th>発注時<br>在庫数①</th><th>今週<br>必要総数②</th><th>今週<br>発注数③</th>
+          <th>(①+③)-②<br>差異</th><th>バンケット<br>責任者</th><th>支配人</th></tr>
       ${body}${blanks}
     </table>
     <table class="sign"><tr><th>バンケット責任者</th><th>支配人</th><th>流通担当</th></tr>
@@ -93,7 +93,7 @@ function ndTable(ctx, group, title, kamoku, fax) {
       <td class="nm">${esc(l.name)}</td><td class="c">${esc(l.id)}</td>
       <td class="c">${esc(l.unit)}</td><td class="c">${l.lot}</td>
       <td class="c big">${l.order || ''}</td><td class="c"></td></tr>`).join('');
-  const pad = new Array(Math.max(0, 6)).fill('<tr><td class="nm">&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>').join('');
+  const pad = new Array(2).fill('<tr><td class="nm">&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>').join('');
   return `
   <div class="page">
     <div class="nd-ttl">${esc(title)}</div>
@@ -115,7 +115,7 @@ function supplierSheet(ctx) {
       <td class="c">${i + 1}</td><td class="c">${esc(l.id)}</td>
       <td class="nm">${esc(l.name)}</td><td class="c big">${l.order}</td>
       <td class="c">${esc(l.unit)}</td></tr>`).join('');
-  const pad = new Array(Math.max(0, 10 - rows.length)).fill('<tr><td></td><td></td><td class="nm">&nbsp;</td><td></td><td></td></tr>').join('');
+  const pad = new Array(Math.max(0, 8 - rows.length)).fill('<tr><td></td><td></td><td class="nm">&nbsp;</td><td></td><td></td></tr>').join('');
   return `
   <div class="page">
     <div class="h1">発 注 書</div>
@@ -139,8 +139,8 @@ function supplierSheet(ctx) {
 
 const PDF_CSS = `
 <style>
-  @page { size: A4; margin: 12mm; }
-  body { font-family: "Noto Sans JP","Hiragino Sans",sans-serif; font-size: 9.5pt; color:#000; }
+  @page { size: A4; margin: 10mm; }
+  body { font-family: "Noto Sans JP","Hiragino Sans",sans-serif; font-size: 8pt; color:#000; }
   .page { page-break-after: always; }
   .page:last-child { page-break-after: auto; }
   .ttl { font-size: 12pt; font-weight: bold; margin-bottom: 2mm; }
@@ -155,16 +155,19 @@ const PDF_CSS = `
   .box { border:1px solid #000; padding:1mm 6mm; display:inline-block; min-width:22mm; }
   table { border-collapse: collapse; width: 100%; clear: both; }
   .hdr td, .grid th, .grid td, .grid2 td, .sign th, .sign td, .ndhdr td {
-    border: 1px solid #000; padding: 1.2mm 1.5mm; }
+    border: 1px solid #000; padding: 0.5mm 1.2mm; }
+  .grid td.nm, .grid td.cd { white-space: nowrap; overflow: hidden; }
+  .grid td.cd { text-align:center; width: 8%; font-size: 7pt; color:#444; }
   .ndhdr td { border:none; }
   .hdr .lbl { width: 28%; font-size: 11pt; }
-  .grid th { background:#fff; font-size: 8pt; text-align:center; font-weight:normal; }
-  .grid td.n { text-align: right; width: 9%; }
-  .grid td.nm { width: 30%; }
+  .grid th { background:#fff; font-size: 7pt; text-align:center; font-weight:normal; line-height:1.15; }
+  .grid td.n { text-align: right; width: 8%; }
+  .grid td.nm { width: 26%; }
   .grid.nd td.nm { width: 36%; }
   .grid2 td { padding: 1.5mm; } .grid2 .lbl { width: 14%; text-align:center; background:#fafafa; }
-  .sign { width: 45%; margin-left: 55%; margin-top: 5mm; }
-  .sign th, .sign td { text-align:center; height: 9mm; font-weight:normal; }
+  .sign { width: 45%; margin-left: 55%; margin-top: 3mm; }
+  .sign th, .sign td { text-align:center; height: 8mm; font-weight:normal; }
+  .grid { page-break-inside: auto; } .grid tr { page-break-inside: avoid; }
   .note { font-size: 9pt; margin: 1.5mm 0; }
 </style>`;
 
