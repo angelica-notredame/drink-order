@@ -132,7 +132,7 @@ function requireAdmin(emp) {
 function authEmp(empNo) {
   if (!empNo) return null;
   const rows = sheetData('スタッフ');
-  const hit = rows.find(r => String(r['社員番号']).padStart(6, '0') === String(empNo).padStart(6, '0') && r['有効'] === true);
+  const hit = rows.find(r => String(r['社員番号']).padStart(6, '0') === String(empNo).padStart(6, '0') && isOn(r['有効']));
   return hit ? { no: String(empNo), name: hit['氏名'], role: hit['権限'] } : null;
 }
 
@@ -143,6 +143,14 @@ function login(req) {
 }
 
 // ============ ユーティリティ ============
+/** チェックボックス(true) でも文字列 "TRUE"/"1" でも有効と判定する */
+function isOn(v) {
+  if (v === true) return true;
+  if (v === false || v === '' || v === null || v === undefined) return false;
+  const s = String(v).trim().toLowerCase();
+  return s === 'true' || s === '1' || s === 'yes' || s === '有効' || s === '○';
+}
+
 function sheetData(name) {
   const sh = SS().getSheetByName(name);
   const v = sh.getDataRange().getValues();
@@ -155,21 +163,21 @@ function log(empNo, action, detail) {
 }
 
 function getMasters() {
-  const locs = sheetData('保管場所マスタ').filter(r => r['有効'] === true)
+  const locs = sheetData('保管場所マスタ').filter(r => isOn(r['有効']))
     .sort((a, b) => (String(a['棚卸し表']).localeCompare(String(b['棚卸し表']))) || (a['列順'] - b['列順']));
   return {
-    items: sheetData('ドリンクマスタ').filter(r => r['有効'] === true)
+    items: sheetData('ドリンクマスタ').filter(r => isOn(r['有効']))
       .sort((a, b) => a['表示順'] - b['表示順']),
     locations: locs,
-    suppliers: sheetData('発注先マスタ').filter(r => r['有効'] === true),
+    suppliers: sheetData('発注先マスタ').filter(r => isOn(r['有効'])),
   };
 }
 
 /** 棚卸し表（G1〜G3）ごとに、行＝品目・列＝場所のマトリクスを組み立てて返す。
  *  棚卸し表の印刷と、写真の読み取り結果の突き合わせに使う。 */
 function stocktakeSheets() {
-  const locs = sheetData('保管場所マスタ').filter(r => r['有効'] === true);
-  const items = sheetData('ドリンクマスタ').filter(r => r['有効'] === true)
+  const locs = sheetData('保管場所マスタ').filter(r => isOn(r['有効']));
+  const items = sheetData('ドリンクマスタ').filter(r => isOn(r['有効']))
     .sort((a, b) => a['表示順'] - b['表示順']);
   const groups = [];
   locs.forEach(l => { if (groups.indexOf(l['棚卸し表']) < 0) groups.push(l['棚卸し表']); });
@@ -193,10 +201,10 @@ function ocr(req) {
   if (!key) throw new Error('GEMINI_API_KEY が未設定です');
   const model = PROP().getProperty('GEMINI_MODEL') || 'gemini-3.6-flash';
 
-  const items = sheetData('ドリンクマスタ').filter(r => r['有効'] === true);
+  const items = sheetData('ドリンクマスタ').filter(r => isOn(r['有効']));
   const locs = sheetData('保管場所マスタ');
   const itemList = items.map(r => `${r['品目ID']}: ${r['品目名']}（${r['単位']}）`).join('\n');
-  const locList = locs.filter(r => r['有効'] === true)
+  const locList = locs.filter(r => isOn(r['有効']))
     .map(r => `${r['場所ID']}: ${r['場所名']}（棚卸し表${r['棚卸し表']}）`).join('\n');
 
   const prompts = {
@@ -458,7 +466,7 @@ function recentUsageByLocation(itemId) {
 }
 
 function getPutaway(req) {
-  const locs = sheetData('保管場所マスタ').filter(r => r['有効'] === true);
+  const locs = sheetData('保管場所マスタ').filter(r => isOn(r['有効']));
   const items = sheetData('ドリンクマスタ');
   const stock = stockByLocation();
   const locName = id => { const l = locs.find(x => x['場所ID'] === id); return l ? l['場所名'] : id; };
@@ -497,7 +505,7 @@ function getPutaway(req) {
 function getStock() {
   const inv = latestInventory();
   const io = sheetData('入出庫');
-  const items = sheetData('ドリンクマスタ').filter(r => r['有効'] === true);
+  const items = sheetData('ドリンクマスタ').filter(r => isOn(r['有効']));
   return items.map(m => {
     const id = m['品目ID'];
     const base = inv[id] || { qty: 0, at: new Date(0) };
@@ -518,7 +526,7 @@ function coefficients() {
   // 消費実績が貯まるまではマスタの係数を使う。
   // 実績が品目ごとに3期間以上あれば、実績から再計算した係数を優先。
   const hist = sheetData('消費実績');
-  const items = sheetData('ドリンクマスタ').filter(r => r['有効'] === true);
+  const items = sheetData('ドリンクマスタ').filter(r => isOn(r['有効']));
   const co = {};
   items.forEach(m => {
     const id = m['品目ID'];
@@ -556,7 +564,7 @@ function getForecast(req) {
 
   const co = coefficients();
   const stock = getStock();
-  const items = sheetData('ドリンクマスタ').filter(r => r['有効'] === true);
+  const items = sheetData('ドリンクマスタ').filter(r => isOn(r['有効']));
 
   const lines = items.map(m => {
     const id = m['品目ID'];
