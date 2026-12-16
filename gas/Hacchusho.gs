@@ -198,3 +198,15 @@ function hacchushoFolder() {
   const it = parent.getFoldersByName('発注書');
   return it.hasNext() ? it.next() : parent.createFolder('発注書');
 }
+
+/** エディタから最新の発注で発注書PDFを出し直す（レイアウト確認用） */
+function rebuildLatestHacchusho() {
+  const rows = sheetData('発注');
+  if (!rows.length) { Logger.log('発注がありません'); return; }
+  const id = String(rows[rows.length - 1]['発注ID']);
+  const r = buildHacchusho(id);
+  Logger.log('発注ID: ' + id);
+  Logger.log('PDF: ' + r.name);
+  Logger.log(r.url);
+  return r;
+}
