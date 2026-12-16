@@ -47,8 +47,9 @@ function orderContext(orderId) {
   return {
     orderId: orderId, created: created, win: win,
     weddings: yotei.length, adults: adults, children: children, total: adults + children,
-    lines: items.filter(m => m['有効'] === true).map(line),
-    staffName: (sheetData('スタッフ').find(s => String(s['社員番号']) === String(orders[0]['操作者'])) || {})['氏名'] || '',
+    lines: items.filter(m => isOn(m['有効'])).map(line),
+    staffName: (sheetData('スタッフ').find(s =>
+      String(s['社員番号']).padStart(6, '0') === String(orders[0]['操作者']).padStart(6, '0')) || {})['氏名'] || '',
   };
 }
 
@@ -84,12 +85,10 @@ function zaikoTable(ctx, kind) {
 }
 
 function ndTable(ctx, group, title, kamoku, fax) {
-  const rows = ctx.lines.filter(l =>
-    String(l.m['棚卸し表'] || '').split(',').map(x => x.trim()).indexOf(group) >= 0 &&
-    ALC_KEEP.indexOf(String(l.m['保存区分'])) < 0 || false);
-  const rows2 = ctx.lines.filter(l =>
+  const inGroup = ctx.lines.filter(l =>
     String(l.m['棚卸し表'] || '').split(',').map(x => x.trim()).indexOf(group) >= 0);
-  const use = group === 'G1' ? rows2.filter(l => String(l.m['発注先']) === 'S02') : rows2;
+  // G1のパントリー発注書はトレーダー愛(S02)ぶんのみ。S01は末尾の発注書にまとめる。
+  const use = group === 'G1' ? inGroup.filter(l => String(l.m['発注先']) === 'S02') : inGroup;
   const body = use.map(l => `<tr>
       <td class="nm">${esc(l.name)}</td><td class="c">${esc(l.id)}</td>
       <td class="c">${esc(l.unit)}</td><td class="c">${l.lot}</td>
