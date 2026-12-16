@@ -72,9 +72,7 @@ def header(c, code, title, page, pages, locs):
 def layout(code):
     s = SHEETS[code]
     nloc = len(s["locs"])
-    if nloc == 3:   namew, unitw = 76*mm, 11*mm
-    elif nloc == 2: namew, unitw = 80*mm, 11*mm
-    else:           namew, unitw = 120*mm, 11*mm
+    namew, unitw = 62*mm, 10*mm
     usable = W - ML - MR
     cellw = (usable - namew - unitw) / nloc
     return namew, unitw, cellw
@@ -104,10 +102,12 @@ def draw_table(c, code, items, ytop, namew, unitw, cellw, locs, ROW):
     for i, L in enumerate(locs):
         cx = x0 + namew + unitw + i*cellw
         c.setLineWidth(1.1); c.line(cx, y, cx, y+HEADROW)
-        c.setFont("JP", 11)
-        c.drawCentredString(cx+cellw/2, y+3.6*mm, L["id"])
-        c.setFont("JP", 7)
-        c.drawCentredString(cx+cellw/2, y+0.9*mm, L["name"])
+        c.setFont("JP", 8.5)
+        c.drawCentredString(cx+cellw/2, y+4.2*mm, L["id"])
+        nm=L["name"]; fs=6.5
+        while pdfmetrics.stringWidth(nm,"JP",fs) > cellw-1.5*mm and fs>4.6: fs-=0.3
+        c.setFont("JP", fs)
+        c.drawCentredString(cx+cellw/2, y+1.2*mm, nm)
     c.setLineWidth(1.1); c.line(x0+namew, y, x0+namew, y+HEADROW)
     c.line(x0+namew+unitw, y, x0+namew+unitw, y+HEADROW)
 
@@ -136,7 +136,7 @@ def draw_table(c, code, items, ytop, namew, unitw, cellw, locs, ROW):
             cx = x0 + namew + unitw + i*cellw
             if i > 0:
                 c.setLineWidth(0.4); c.line(cx, ry, cx, ry+ROW)
-            bw, bh = cellw-9*mm, ROW-2.2*mm
+            bw, bh = cellw-2.6*mm, ROW-2.2*mm
             c.setLineWidth(0.8)
             c.rect(cx+(cellw-bw)/2, ry+1.1*mm, bw, bh, stroke=1, fill=0)
     bottom = y - len(items)*ROW
@@ -145,7 +145,7 @@ def draw_table(c, code, items, ytop, namew, unitw, cellw, locs, ROW):
 
 def build(path):
     c = canvas.Canvas(path, pagesize=A4)
-    for code in ["G1", "G2", "G3"]:
+    for code in ["P1", "P2", "KS", "NS", "SD"]:
         s = SHEETS[code]
         namew, unitw, cellw = layout(code)
         # ヘッダーの高さは固定（header() の内訳と一致させる）
@@ -161,9 +161,9 @@ def build(path):
             ytop = header(c, code, s["title"], p+1, pages, s["locs"])
             draw_table(c, code, chunk, ytop, namew, unitw, cellw, s["locs"], rowh)
             c.setFont("JP", 7.5)
-            c.drawString(ML+10*mm, MB-1*mm, f"アンジェリカノートルダム ドリンク棚卸し表 {code}-{p+1}  v1.0　／　記入後、この紙をそのまま撮影してアプリに取り込む")
+            c.drawString(ML+10*mm, MB-1*mm, f"アンジェリカノートルダム ドリンク棚卸し表 {code}-{p+1}  v2.0　／　記入後、この紙をそのまま撮影してアプリに取り込む")
             c.showPage()
     c.save()
 
-build("/home/claude/tana/棚卸し表_v1.0.pdf")
+build("/home/claude/tana/棚卸し表_v2.0.pdf")
 print("done")
