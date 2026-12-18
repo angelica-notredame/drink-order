@@ -154,6 +154,7 @@ button:active:not(:disabled){transform:scale(.98)}
     <p class="note" style="margin:0 0 10px">6枚セット（在庫確認表2枚＋ND堺3枚＋中野外食サプライ宛1枚）。印刷してFAX送信してください。</p>
     <a id="ordLink" class="big" style="text-decoration:none" href="#" target="_blank">
       <span class="ic">⬇️</span><span>発注書PDFを開く<small id="ordName"></small></span></a>
+    <p class="note" id="ordMail" style="margin:10px 0 0"></p>
   </div>
   <button class="primary" onclick="go('pg-home')">メニューへ戻る</button>
 </div>
@@ -170,7 +171,7 @@ button:active:not(:disabled){transform:scale(.98)}
   <div class="stat" id="fcStat"></div>
   <div class="card"><div id="fcBody">読み込み中…</div></div>
   <button class="primary" id="fcOrder" onclick="confirmOrder()">発注として確定する</button>
-  <p class="note">確定すると発注書PDF（6枚セット）が作られ、スプレッドシートの「発注」に記録されます。</p>
+  <p class="note">確定すると発注書PDF（6枚セット）が作られ、スプレッドシートの「発注」に記録されます。あわせて発注書を指定のアドレスにメールします。</p>
   <div class="msg ok" id="fcOk"></div><div class="msg err" id="fcErr"></div>
 </div>
 
@@ -491,6 +492,16 @@ async function confirmOrder() {
     } else {
       a.style.display = 'none';
       document.getElementById('ordMsg').textContent += '（発注書の作成に失敗: ' + ((res.doc && res.doc.error) || '不明') + '）';
+    }
+    const mm = document.getElementById('ordMail');
+    if (res.mail && res.mail.sent) {
+      mm.style.color = ''; 
+      mm.textContent = '📧 ' + res.mail.to + ' にメールしました' +
+        (res.mail.attached ? '（PDF添付）' : '（添付なし・リンクのみ）');
+    } else {
+      mm.style.color = '#c0392b';
+      mm.textContent = '📧 メールは送っていません：' + ((res.mail && res.mail.reason) || '不明') +
+        '　PDFは上のリンクから開けます。';
     }
     go('pg-ordered');
   } catch (e) { el.textContent = e.message; el.style.display = 'block'; }

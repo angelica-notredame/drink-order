@@ -661,7 +661,13 @@ function confirmOrder(req, emp) {
   // 発注書PDF（在庫確認表＋ND堺3枚＋中野外食サプライ宛）を1本にまとめて出力
   let doc = null;
   try { doc = buildHacchusho('H' + stamp); } catch (e) { doc = { error: String(e.message || e) }; }
-  return { orders: orders, total: lines.length, doc: doc, orderId: 'H' + stamp };
+  // 発注書ができたらメールする。メールが失敗しても発注は成立させる。
+  let mail = { sent: false, reason: '発注書が作れなかったため送っていません' };
+  if (doc && !doc.error) {
+    try { mail = mailHacchusho('H' + stamp, doc); }
+    catch (e) { mail = { sent: false, reason: String(e.message || e) }; }
+  }
+  return { orders: orders, total: lines.length, doc: doc, mail: mail, orderId: 'H' + stamp };
 }
 
 // ============ 接続テスト ============

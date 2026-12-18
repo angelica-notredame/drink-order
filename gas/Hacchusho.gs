@@ -193,7 +193,69 @@ function buildHacchusho(orderId) {
   const folder = hacchushoFolder();
   const file = folder.createFile(pdf);
   SS().getSheetByName('ログ').appendRow([new Date(), '', '発注書出力', orderId + ' / ' + file.getUrl()]);
-  return { url: file.getUrl(), name: name };
+  return { url: file.getUrl(), name: name, fileId: file.getId() };
+}
+
+/**
+ * 発注書をメールで送る。
+ * 宛先はスクリプト プロパティ ORDER_MAIL_TO（カンマ区切りで複数可）。
+ * 未設定なら送らない。送信に失敗しても発注そのものは成立させる。
+ */
+function mailHacchusho(orderId, doc) {
+  const to = String(PROP().getProperty('ORDER_MAIL_TO') || '').trim();
+  if (!to) return { sent: false, reason: '送信先（ORDER_MAIL_TO）が未設定です' };
+
+  const ctx = orderContext(orderId);
+  const f = d => Utilities.formatDate(d, 'Asia/Tokyo', 'M月d日');
+  const lines = ctx.lines.filter(l => l.order > 0);
+
+  const supName = {};
+  sheetData('発注先マスタ').forEach(r => { supName[r['発注先ID']] = r['発注先名']; });
+  const bySup = {};
+  lines.forEach(l => {
+    const sid = String(l.m['発注先'] || 'S00');
+    (bySup[sid] = bySup[sid] || []).push(l);
+  });
+
+  let body = 'ドリンク発注書を送ります。\n\n';
+  body += '発注対象期間　' + f(ctx.win.from) + '〜' + f(ctx.win.to) + '\n';
+  body += '施行　' + ctx.weddings + '件　' + ctx.total + '名（大人' + ctx.adults + '・子ども' + ctx.children + '）\n';
+  body += '発注ID　' + orderId + '\n';
+  if (ctx.staffName) body += '作成者　' + ctx.staffName + '\n';
+  body += '\n';
+  Object.keys(bySup).sort().forEach(sid => {
+    body += '■ ' + (supName[sid] || sid) + '（' + bySup[sid].length + '品目）\n';
+    bySup[sid].forEach(l => { body += '　・' + l.name + '　' + l.order + l.unit + '\n'; });
+    body += '\n';
+  });
+  body += '発注書PDF\n' + doc.url + '\n\n';
+  body += '―――\n';
+  body += 'このメールはドリンク発注アプリが自動で送信しています。\n';
+  body += 'アプリ: https://angelica-notredame.github.io/drink-order/\n';
+
+  const options = { name: 'ドリンク発注アプリ（アンジェリカノートルダム）' };
+  const cc = String(PROP().getProperty('ORDER_MAIL_CC') || '').trim();
+  if (cc) options.cc = cc;
+  if (doc && doc.fileId) {
+    try { options.attachments = [DriveApp.getFileById(doc.fileId).getBlob()]; } catch (e) {}
+  }
+  const subject = '【ドリンク発注】' + f(ctx.win.from) + '〜' + f(ctx.win.to) + '分　発注書（' +
+                  ctx.weddings + '件 ' + ctx.total + '名）';
+
+  MailApp.sendEmail(to, subject, body, options);
+  SS().getSheetByName('ログ').appendRow([new Date(), '', '発注書メール送信', orderId + ' → ' + to]);
+  return { sent: true, to: to, cc: cc || '', subject: subject,
+           attached: !!(options.attachments && options.attachments.length) };
+}
+
+/** 送信設定の確認用。実際に1通送るので注意。 */
+function testOrderMail() {
+  const rows = sheetData('発注');
+  if (!rows.length) { Logger.log('発注がありません'); return; }
+  const id = String(rows[rows.length - 1]['発注ID']);
+  const doc = buildHacchusho(id);
+  Logger.log('残りの送信可能通数: ' + MailApp.getRemainingDailyQuota());
+  Logger.log(JSON.stringify(mailHacchusho(id, doc), null, 2));
 }
 
 function hacchushoFolder() {
